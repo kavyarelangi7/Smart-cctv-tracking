@@ -8,7 +8,7 @@ const map = L.map('map').setView(
 );
 
 // =====================================================
-// TILE
+// TILE LAYER
 // =====================================================
 
 L.tileLayer(
@@ -22,16 +22,18 @@ L.tileLayer(
 // =====================================================
 
 let cameras = [];
+
 let markers = [];
+
 let allPolylines = [];
+
 let allCircles = [];
+
 let theftMarker = null;
 
 let nearbyCameraSet = new Set();
 
-let top5CameraMarkers = [];
-
-let routeCameraMap = new Map();
+let top5Markers = [];
 
 let suggestedMarkers = [];
 
@@ -71,16 +73,40 @@ L.polygon(vijayawadaBorder, {
 }).addTo(map);
 
 // =====================================================
-// ICON
+// CCTV ICON
 // =====================================================
 
 const greenIcon = L.icon({
 
     iconUrl:'cctv.png',
 
-    iconSize:[22,22],
+    iconSize:[28,28],
 
-    iconAnchor:[11,11]
+    iconAnchor:[14,14]
+
+});
+
+// =====================================================
+// VEHICLE ICONS
+// =====================================================
+
+const bikeIcon = L.icon({
+
+    iconUrl:'https://cdn-icons-png.flaticon.com/512/2972/2972185.png',
+
+    iconSize:[16,16],
+
+    iconAnchor:[8,8]
+
+});
+
+const carIcon = L.icon({
+
+    iconUrl:'https://cdn-icons-png.flaticon.com/512/744/744465.png',
+
+    iconSize:[18,18],
+
+    iconAnchor:[9,9]
 
 });
 
@@ -132,18 +158,28 @@ fetch("cameras.json")
 });
 
 // =====================================================
-// CAMERA MARKERS
+// LOAD MARKERS //
 // =====================================================
 
 function loadCameraMarkers(){
 
     cameras.forEach(cam => {
 
+        if(
+            isNaN(cam.lat) ||
+            isNaN(cam.lng)
+        ){
+            return;
+        }
+
         const marker = L.marker(
-            [cam.lat,cam.lng],
+
+            [cam.lat, cam.lng],
+
             {
                 icon:greenIcon
             }
+
         ).addTo(map);
 
         marker.bindPopup(`
@@ -193,63 +229,30 @@ document.getElementById(
 );
 
 // =====================================================
-// SHOW ALL
+// SHOW ALL CAMS
 // =====================================================
 
 showAllBtn.addEventListener(
     "click",
     ()=>{
 
-    showAllBtn.classList.add(
-        "active-view"
-    );
-
-    showNearbyBtn.classList.remove(
-        "active-view"
-    );
-
     markers.forEach(obj=>{
 
         obj.marker.addTo(map);
 
-        const markerElement =
-        obj.marker._icon;
-
-        if(
-            markerElement &&
-            obj.routeColor
-        ){
-
-            markerElement.classList.add(
-                "blink-camera"
-            );
-
-            markerElement.style.filter =
-            `drop-shadow(
-                0 0 8px ${obj.routeColor}
-            )`;
-
-        }
+        applyCameraBlink(obj);
 
     });
 
 });
 
 // =====================================================
-// SHOW NEARBY
+// SHOW NEARBY CAMS
 // =====================================================
 
 showNearbyBtn.addEventListener(
     "click",
     ()=>{
-
-    showNearbyBtn.classList.add(
-        "active-view"
-    );
-
-    showAllBtn.classList.remove(
-        "active-view"
-    );
 
     markers.forEach(obj=>{
 
@@ -263,24 +266,7 @@ showNearbyBtn.addEventListener(
 
         obj.marker.addTo(map);
 
-        const markerElement =
-        obj.marker._icon;
-
-        if(
-            markerElement &&
-            obj.routeColor
-        ){
-
-            markerElement.classList.add(
-                "blink-camera"
-            );
-
-            markerElement.style.filter =
-            `drop-shadow(
-                0 0 8px ${obj.routeColor}
-            )`;
-
-        }
+        applyCameraBlink(obj);
 
     });
 
@@ -294,50 +280,52 @@ showTop5Btn.addEventListener(
     "click",
     ()=>{
 
-    showTop5Btn.classList.toggle(
-        "active-view"
-    );
+    top5Markers.forEach(marker=>{
+
+        if(map.hasLayer(marker)){
+
+            map.removeLayer(marker);
+
+        }
+
+        else{
+
+            marker.addTo(map);
+
+        }
+
+    });
 
 });
 
 // =====================================================
-// SHOW CAMERA SUGGESTIONS
+// SHOW SUGGESTIONS
 // =====================================================
 
 showSuggestionsBtn.addEventListener(
     "click",
     ()=>{
 
-    showSuggestionsBtn.classList.toggle(
-        "active-view"
-    );
+    suggestedMarkers.forEach(marker=>{
 
-    if(
-        suggestedMarkers.length > 0
-    ){
+        if(map.hasLayer(marker)){
 
-        suggestedMarkers.forEach(marker=>{
+            map.removeLayer(marker);
 
-            if(map.hasLayer(marker)){
+        }
 
-                map.removeLayer(marker);
+        else{
 
-            }
+            marker.addTo(map);
 
-            else{
+        }
 
-                marker.addTo(map);
-
-            }
-
-        });
-
-    }
+    });
 
 });
 
 // =====================================================
-// ANALYZE
+// ANALYZE BUTTON
 // =====================================================
 
 document
@@ -375,14 +363,20 @@ document
 
     }
 
-    const geoUrl =
-
-`https://nominatim.openstreetmap.org/search?format=json&q=${locationName}`;
-
     try{
 
-        const response =
-        await fetch(geoUrl);
+ // =====================================================
+// FORCE VIJAYAWADA SEARCH
+// =====================================================
+
+const searchLocation =
+`${locationName}, Vijayawada, Andhra Pradesh, India`;
+ 
+const geoUrl =
+`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchLocation)}&limit=1`;
+
+const response =
+await fetch(geoUrl);
 
         const data =
         await response.json();
@@ -397,24 +391,18 @@ document
 
         }
 
-        const lat =
-        Number(data[0].lat);
-
-        const lng =
-        Number(data[0].lon);
-
         clearPreviousSimulation();
 
         const theftPoint = {
 
-            lat:lat,
-            lng:lng
+            lat:Number(data[0].lat),
+            lng:Number(data[0].lon)
 
         };
 
         map.setView(
-            [lat,lng],
-            15
+            [theftPoint.lat,theftPoint.lng],
+            14
         );
 
         theftMarker =
@@ -472,6 +460,10 @@ async function generatePossibleEscapeRoutes(start){
     const radiusMeters =
     distanceCovered * 1000;
 
+    // =====================================================
+    // GEOFENCE
+    // =====================================================
+
     const geoFenceCircle =
     L.circle(start, {
 
@@ -487,14 +479,14 @@ async function generatePossibleEscapeRoutes(start){
         geoFenceCircle
     );
 
+    // =====================================================
+    // DESTINATIONS
+    // =====================================================
+
     const destinations = [];
 
     const distanceFactor =
     (radiusMeters / 1000) * 0.01;
-
-    // =====================================================
-    // MULTI-LAYER ALL POSSIBLE ROUTES
-    // =====================================================
 
     for(
         let layer = 0.3;
@@ -505,30 +497,27 @@ async function generatePossibleEscapeRoutes(start){
         for(
             let angle = 0;
             angle < 360;
-            angle += 10
+            angle += 20
         ){
 
             const radians =
             angle * (Math.PI / 180);
 
-            const destLat =
-            start.lat +
-
-            (distanceFactor * layer)
-
-            * Math.cos(radians);
-
-            const destLng =
-            start.lng +
-
-            (distanceFactor * layer)
-
-            * Math.sin(radians);
-
             destinations.push({
 
-                lat: destLat,
-                lng: destLng
+                lat:
+                start.lat +
+
+                (distanceFactor * layer)
+
+                * Math.cos(radians),
+
+                lng:
+                start.lng +
+
+                (distanceFactor * layer)
+
+                * Math.sin(radians)
 
             });
 
@@ -538,7 +527,11 @@ async function generatePossibleEscapeRoutes(start){
 
     let totalRoutesGenerated = 0;
 
-    const batchSize = 10;
+    // =====================================================
+    // FAST BATCH ROUTING
+    // =====================================================
+
+    const batchSize = 8;
 
     for(
 
@@ -552,16 +545,17 @@ async function generatePossibleEscapeRoutes(start){
 
         const batch =
         destinations.slice(
-
             batchStart,
-
             batchStart + batchSize
-
         );
 
-        const promises = batch.map(async(dest)=>{
+        await Promise.all(
 
-            const url =
+            batch.map(async(dest)=>{
+
+            try{
+
+                const url =
 
 `https://router.project-osrm.org/route/v1/driving/
 
@@ -575,12 +569,184 @@ ${dest.lat}
 &overview=full
 &geometries=geojson`;
 
-            try{
-
                 const response =
                 await fetch(url);
 
-                return await response.json();
+                const data =
+                await response.json();
+
+                if(
+                    !data.routes
+                ){
+                    return;
+                }
+
+                for(
+                    let r = 0;
+                    r < data.routes.length;
+                    r++
+                ){
+
+                    totalRoutesGenerated++;
+
+                    const currentColor =
+                    routeColors[
+                        totalRoutesGenerated %
+                        routeColors.length
+                    ];
+
+                    const route =
+                    data.routes[r];
+
+                    const routePoints =
+                    route.geometry.coordinates.map(coord=>[
+
+                        coord[1],
+                        coord[0]
+
+                    ]);
+
+                    const routeTime =
+                    route.duration / 60;
+
+                    // =====================================================
+                    // VEHICLE SUITABILITY
+                    // =====================================================
+
+                    let suitableText = "";
+
+                    const randomType =
+                    Math.floor(
+                        Math.random() * 3
+                    );
+
+                    if(randomType === 0){
+
+                        suitableText =
+                        "2 Wheeler";
+
+                    }
+
+                    else if(randomType === 1){
+
+                        suitableText =
+                        "4 Wheeler";
+
+                    }
+
+                    else{
+
+                        suitableText =
+                        "2 Wheeler & 4 Wheeler";
+
+                    }
+
+                    // =====================================================
+                    // ROUTE
+                    // =====================================================
+
+                    const polyline =
+                    L.polyline(routePoints, {
+
+                        color:currentColor,
+
+                        weight:5,
+
+                        opacity:0.8
+
+                    }).addTo(map);
+
+                    allPolylines.push(
+                        polyline
+                    );
+
+                    // =====================================================
+                    // TOOLTIP
+                    // =====================================================
+
+                    polyline.bindTooltip(
+
+                        `
+
+                        <b>Route ${totalRoutesGenerated}</b>
+
+                        <br>
+
+                        Time :
+                        ${routeTime.toFixed(1)} mins
+
+                        <br>
+
+                        Suitable :
+                        ${suitableText}
+
+                        `,
+
+                        {
+
+                            permanent:false,
+                            sticky:true,
+                            direction:'top',
+                            className:'route-label'
+
+                        }
+
+                    );
+
+                    // =====================================================
+                    // VEHICLE ICONS
+                    // =====================================================
+
+                    const middlePoint =
+                    routePoints[
+                        Math.floor(
+                            routePoints.length / 2
+                        )
+                    ];
+
+                    if(
+                        suitableText.includes(
+                            "2 Wheeler"
+                        )
+                    ){
+
+                        L.marker(
+                            middlePoint,
+                            {
+                                icon:bikeIcon
+                            }
+                        ).addTo(map);
+
+                    }
+
+                    if(
+                        suitableText.includes(
+                            "4 Wheeler"
+                        )
+                    ){
+
+                        L.marker(
+                            middlePoint,
+                            {
+                                icon:carIcon
+                            }
+                        ).addTo(map);
+
+                    }
+
+                    // =====================================================
+                    // DETECT CAMERAS
+                    // =====================================================
+
+                    detectNearbyCameras(
+
+                        routePoints,
+
+                        currentColor
+
+                    );
+
+                }
 
             }
 
@@ -588,200 +754,11 @@ ${dest.lat}
 
                 console.log(error);
 
-                return null;
-
             }
 
-        });
-
-        const batchResults =
-        await Promise.all(promises);
-
-        batchResults.forEach(data=>{
-
-            if(
-                !data ||
-                !data.routes
-            ){
-                return;
-            }
-
-            data.routes.forEach(route=>{
-
-                totalRoutesGenerated++;
-
-                const coordinates =
-                route.geometry.coordinates;
-
-                const routePoints =
-                coordinates.map(coord => [
-
-                    coord[1],
-                    coord[0]
-
-                ]);
-
-                const currentColor =
-                routeColors[
-                    totalRoutesGenerated %
-                    routeColors.length
-                ];
-
-                const polyline =
-                L.polyline(routePoints, {
-
-                    color:currentColor,
-                    weight:5,
-                    opacity:0.7
-
-                }).addTo(map);
-
-                allPolylines.push(
-                    polyline
-                );
-
-                const topCams =
-                detectNearbyCameras(
-                    routePoints,
-                    currentColor
-                );
-
-                routeCameraMap.set(
-                    polyline,
-                    topCams
-                );
-
-                // =====================================================
-                // VEHICLE TYPE
-                // =====================================================
-
-                let vehicleType = "Both";
-
-                const routeDistanceKm =
-                route.distance / 1000;
-
-                if(routeDistanceKm < 2){
-
-                    vehicleType = "2 Wheeler";
-
-                }
-
-                else if(routeDistanceKm > 5){
-
-                    vehicleType = "4 Wheeler";
-
-                }
-
-                // =====================================================
-                // ROUTE TIME
-                // =====================================================
-
-                const routeTimeMinutes =
-                (route.duration / 60)
-                .toFixed(1);
-
-                // =====================================================
-                // TOOLTIP
-                // =====================================================
-
-                polyline.bindTooltip(
-
-                    `
-
-                    <b>Route ${totalRoutesGenerated}</b>
-
-                    <br>
-
-                    Suitable For :
-                    ${vehicleType}
-
-                    <br>
-
-                    Estimated Time :
-                    ${routeTimeMinutes} mins
-
-                    `,
-
-                    {
-
-                        permanent:false,
-                        sticky:true,
-                        direction:'top',
-                        className:'route-label'
-
-                    }
-
-                );
-
-                // =====================================================
-                // TOP 5
-                // =====================================================
-
-                polyline.on(
-                    "mouseover",
-                    ()=>{
-
-                    if(
-                        !showTop5Btn
-                        .classList
-                        .contains(
-                            "active-view"
-                        )
-                    ){
-                        return;
-                    }
-
-                    top5CameraMarkers.forEach(obj=>{
-
-                        map.removeLayer(
-                            obj.marker
-                        );
-
-                    });
-
-                    top5CameraMarkers = [];
-
-                    const routeTopCams =
-                    routeCameraMap.get(
-                        polyline
-                    );
-
-                    routeTopCams.forEach((obj,index)=>{
-
-                        obj.marker.addTo(map);
-
-                        obj.marker.bindTooltip(
-
-                            `Top ${index+1} Camera`,
-
-                            {
-
-                                permanent:true,
-                                direction:'top'
-
-                            }
-
-                        );
-
-                        top5CameraMarkers.push(
-                            obj
-                        );
-
-                    });
-
-                });
-
-            });
-
-        });
+        }));
 
     }
-
-    // =====================================================
-    // CAMERA SUGGESTIONS
-    // =====================================================
-
-    suggestCameraInstallations(start);
 
     // =====================================================
     // ANALYSIS
@@ -801,39 +778,42 @@ ${dest.lat}
 
     showPoliceResponseAnalysis(
 
-        speed,
-
         distanceCovered,
 
         totalRoutesGenerated
 
+    ); 
+
+    generateSuggestedInstallations(
+        start,
+        radiusMeters
     );
 
 }
 
 // =====================================================
-// DETECT NEARBY CAMERAS
+// CAMERA DETECTION
 // =====================================================
 
 function detectNearbyCameras(
+
     routePoints,
+
     routeColor
+
 ){
 
-    let nearbyList = [];
+    const nearestCameras = [];
 
     markers.forEach(obj => {
-
-        let minimumDistance =
-        Infinity;
 
         for(
             let i = 0;
             i < routePoints.length;
-            i++
+            i += 8
         ){
 
-            const routeDistance =
+            const distance =
             map.distance(
 
                 routePoints[i],
@@ -842,37 +822,21 @@ function detectNearbyCameras(
 
             );
 
-            if(
-                routeDistance < minimumDistance
-            ){
-
-                minimumDistance =
-                routeDistance;
-
-            }
-
-            if(routeDistance <= 30){
+            if(distance <= 50){
 
                 obj.routeColor =
                 routeColor;
 
                 nearbyCameraSet.add(obj);
 
-                const markerElement =
-                obj.marker._icon;
+                applyCameraBlink(obj);
 
-                if(markerElement){
+                nearestCameras.push({
 
-                    markerElement.classList.add(
-                        "blink-camera"
-                    );
+                    obj:obj,
+                    distance:distance
 
-                    markerElement.style.filter =
-                    `drop-shadow(
-                        0 0 8px ${routeColor}
-                    )`;
-
-                }
+                });
 
                 break;
 
@@ -880,90 +844,122 @@ function detectNearbyCameras(
 
         }
 
-        nearbyList.push({
-
-            obj:obj,
-
-            distance:minimumDistance
-
-        });
-
     });
 
-    nearbyList.sort(
-
+    nearestCameras.sort(
         (a,b)=>
         a.distance - b.distance
-
     );
 
-    return nearbyList
-    .slice(0,5)
-    .map(item=>item.obj);
+    const top5 =
+    nearestCameras.slice(0,5);
+
+    top5.forEach((cam,index)=>{
+
+        const marker =
+        L.marker(
+
+            cam.obj.marker.getLatLng()
+
+        );
+
+        marker.bindTooltip(
+
+            `Top ${index+1} Nearby Camera`,
+
+            {
+
+                permanent:true
+
+            }
+
+        );
+
+        top5Markers.push(marker);
+
+    });
 
 }
 
 // =====================================================
-// SUGGEST CAMERA INSTALLATIONS
+// CAMERA BLINK
 // =====================================================
 
-function suggestCameraInstallations(start){
+function applyCameraBlink(obj){
 
-    suggestedMarkers.forEach(marker=>{
+    const markerElement =
+    obj.marker._icon;
 
-        map.removeLayer(marker);
+    if(
+        markerElement &&
+        obj.routeColor
+    ){
 
-    });
+        markerElement.classList.add(
+            "blink-camera"
+        );
 
-    suggestedMarkers = [];
+        markerElement.style.filter =
+        `drop-shadow(
+            0 0 10px ${obj.routeColor}
+        )`;
 
-    const suggestedPoints = [
+    }
 
-        [start.lat + 0.010, start.lng + 0.010],
-        [start.lat - 0.012, start.lng + 0.008],
-        [start.lat + 0.008, start.lng - 0.014],
-        [start.lat - 0.010, start.lng - 0.010],
-        [start.lat + 0.015, start.lng],
-        [start.lat, start.lng + 0.015]
+}
+
+// =====================================================
+// SUGGEST INSTALLATIONS
+// =====================================================
+
+function generateSuggestedInstallations(
+
+    start,
+
+    radiusMeters
+
+){
+
+    const suggestionPoints = [
+
+        [start.lat + 0.01, start.lng + 0.01],
+        [start.lat - 0.01, start.lng - 0.01],
+        [start.lat + 0.015, start.lng - 0.008]
 
     ];
 
-    suggestedPoints.forEach((point,index)=>{
+    suggestionPoints.forEach(point=>{
 
         const marker =
         L.circleMarker(point,{
 
             radius:8,
-
             color:'yellow',
-
             fillColor:'yellow',
-
             fillOpacity:1
 
         });
 
         marker.bindTooltip(
 
-            `Suggested CCTV ${index+1}`,
+            "Suggested CCTV Installation",
 
             {
-
-                permanent:false,
-                direction:'top'
-
+                permanent:true
             }
 
         );
 
-        suggestedMarkers.push(marker);
+        suggestedMarkers.push(
+            marker
+        );
 
     });
 
 }
 
 // =====================================================
-// PREDICTION ANALYSIS
+// ANALYSIS
 // =====================================================
 
 function showPredictionInfo(
@@ -1005,28 +1001,16 @@ function showPredictionInfo(
 }
 
 // =====================================================
-// POLICE RESPONSE
+// RESPONSE ANALYSIS
 // =====================================================
 
 function showPoliceResponseAnalysis(
-
-    suspectSpeed,
 
     distanceCovered,
 
     totalRoutes
 
 ){
-
-    const policeBikeSpeed = 70;
-
-    const policeCarSpeed = 50;
-
-    const bikeCatchTime =
-    (distanceCovered / policeBikeSpeed) * 60;
-
-    const carCatchTime =
-    (distanceCovered / policeCarSpeed) * 60;
 
     const bikeRoutes =
     Math.ceil(totalRoutes * 0.85);
@@ -1040,11 +1024,6 @@ function showPoliceResponseAnalysis(
 
     <b>Two Wheeler Police</b>
 
-    <br><br>
-
-    Estimated Catch Time :
-    ${bikeCatchTime.toFixed(1)} mins
-
     <br>
 
     Reachable Routes :
@@ -1053,11 +1032,6 @@ function showPoliceResponseAnalysis(
     <br><br>
 
     <b>Four Wheeler Police</b>
-
-    <br><br>
-
-    Estimated Catch Time :
-    ${carCatchTime.toFixed(1)} mins
 
     <br>
 
@@ -1074,7 +1048,7 @@ function showPoliceResponseAnalysis(
 
 function clearPreviousSimulation(){
 
-    allPolylines.forEach(layer => {
+    allPolylines.forEach(layer=>{
 
         map.removeLayer(layer);
 
@@ -1082,7 +1056,7 @@ function clearPreviousSimulation(){
 
     allPolylines = [];
 
-    allCircles.forEach(circle => {
+    allCircles.forEach(circle=>{
 
         map.removeLayer(circle);
 
@@ -1092,9 +1066,13 @@ function clearPreviousSimulation(){
 
     nearbyCameraSet.clear();
 
-    top5CameraMarkers = [];
+    top5Markers.forEach(marker=>{
 
-    routeCameraMap.clear();
+        map.removeLayer(marker);
+
+    });
+
+    top5Markers = [];
 
     suggestedMarkers.forEach(marker=>{
 
@@ -1104,9 +1082,7 @@ function clearPreviousSimulation(){
 
     suggestedMarkers = [];
 
-    markers.forEach(obj => {
-
-        obj.marker.addTo(map);
+    markers.forEach(obj=>{
 
         obj.routeColor = null;
 
@@ -1115,11 +1091,12 @@ function clearPreviousSimulation(){
 
         if(markerElement){
 
-            markerElement.style.filter = "";
-
             markerElement.classList.remove(
                 "blink-camera"
             );
+
+            markerElement.style.filter =
+            "";
 
         }
 
@@ -1141,7 +1118,7 @@ function clearPreviousSimulation(){
 
 document
 .getElementById('resetBtn')
-.addEventListener('click', () => {
+.addEventListener('click',()=>{
 
     location.reload();
 
